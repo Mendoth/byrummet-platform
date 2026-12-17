@@ -1,0 +1,39 @@
+name: Build Cockpit Windows Installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cockpit/**'
+      - '.github/workflows/build-cockpit-win.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: cockpit/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend deps
+        working-directory: cockpit
+        run: npm ci
+      - name: Build Tauri Windows installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          VITE_BYRUMMET_API_URL: https://api.byrummet.dk
+          VITE_CUSTOMER_TOKEN: ${{ secrets.ERIK_DEVICE_TOKEN }}
+        with:
+          projectPath: cockpit
+          includeUpdaterJson: false
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mit-Cockpit-Erik-Windows
+          path: |
+            cockpit/src-tauri/target/release/bundle/nsis/*.exe
+            cockpit/src-tauri/target/release/bundle/msi/*.msi
