@@ -31,6 +31,26 @@ fn base64_encode(input: &[u8]) -> String {
 }
 
 #[tauri::command]
+fn get_avatar() -> Option<String> {
+    for name in ["avatar.png", "avatar.jpg", "avatar.jpeg", "avatar.webp"] {
+        let path = Path::new("C:\\ertbasis\\Baggrund").join(name);
+        if path.is_file() {
+            let mime = if name.ends_with(".png") {
+                "image/png"
+            } else if name.ends_with(".webp") {
+                "image/webp"
+            } else {
+                "image/jpeg"
+            };
+            if let Ok(bytes) = fs::read(&path) {
+                return Some(format!("data:{};base64,{}", mime, base64_encode(&bytes)));
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
 fn list_wallpapers() -> Vec<String> {
     let dir = Path::new("C:\\ertbasis\\Baggrund");
     if !dir.exists() {
@@ -38,12 +58,20 @@ fn list_wallpapers() -> Vec<String> {
     }
     let mut results = Vec::new();
     if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten().take(24) {
+        for entry in entries.flatten().take(36) {
             if results.len() >= 12 {
                 break;
             }
             let path = entry.path();
             if !path.is_file() {
+                continue;
+            }
+            let fname = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.to_lowercase())
+                .unwrap_or_default();
+            if fname.starts_with("avatar.") {
                 continue;
             }
             let ext = path
@@ -122,6 +150,7 @@ fn open_url(url: String) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            get_avatar,
             list_wallpapers,
             open_folder,
             open_app,

@@ -161,6 +161,7 @@ export default function App() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [wallpapers, setWallpapers] = useState<string[]>([]);
   const [wallpaperIdx, setWallpaperIdx] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
   const [assistCard, setAssistCard] = useState<AssistUiCard | null>(null);
   const [assistBusy, setAssistBusy] = useState(false);
@@ -177,11 +178,16 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
 
-  // Hent Eriks egne lokale baggrundsbilleder fra C:\ertbasis\Baggrund (bliver 100 % lokalt på PC'en)
+  // Hent Eriks egne lokale baggrundsbilleder + profil-avatar fra C:\ertbasis\Baggrund
   useEffect(() => {
     invokeTauri<string[]>('list_wallpapers').then((res) => {
       if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
         setWallpapers(res.data);
+      }
+    });
+    invokeTauri<string | null>('get_avatar').then((res) => {
+      if (res.ok && typeof res.data === 'string' && res.data.startsWith('data:image/')) {
+        setAvatarUrl(res.data);
       }
     });
   }, []);
@@ -352,7 +358,11 @@ export default function App() {
           {activePhoto && <div className="header-scrim" aria-hidden="true" />}
           <div className="avatar-row">
             <div className="avatar-badge" aria-hidden="true">
-              {firstName.slice(0, 1)}
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="avatar-img" />
+              ) : (
+                firstName.slice(0, 1)
+              )}
             </div>
             <div>
               <h1 className="greeting-title">
