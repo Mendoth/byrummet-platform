@@ -301,7 +301,9 @@ export default function App() {
     requiresConfirm: boolean;
   }) {
     setBuddyOpen(false);
-    if (card.requiresConfirm || config.skin.confirmBeforeFileAction) {
+    // Kræv kun bekræftelse ved skærmdeling ('escalate') eller handlinger, der eksplicit beder om det
+    const needsConfirm = card.actionType === 'escalate' || card.requiresConfirm;
+    if (needsConfirm) {
       setPendingConfirm({
         title: card.title,
         actionType: card.actionType,
