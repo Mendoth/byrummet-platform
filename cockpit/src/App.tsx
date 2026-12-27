@@ -8,9 +8,12 @@ import {
   Laptop,
   Mail,
   Music,
+  Pause,
+  Play,
   RefreshCw,
   ShieldAlert,
   Table,
+  X,
 } from 'lucide-react';
 import type { AssistUiButton, AssistUiCard, CockpitActionCard, CockpitConfig } from './types';
 
@@ -84,7 +87,7 @@ const OFFLINE_FALLBACK: CockpitConfig = {
     consentUpdatedAt: null,
   },
   avatar: {
-    name: 'Maja',
+    name: 'Rasmus',
     greeting: 'Hej Erik!',
     imageUrl: '',
   },
@@ -97,6 +100,10 @@ const OFFLINE_FALLBACK: CockpitConfig = {
   },
   actions: ERIK_ACTIONS,
 };
+
+// Steder Mini-Rasmus roligt vandrer imellem og titter frem bag kortene
+type BuddySpot = 'card-row' | 'assist-peek' | 'header-edge' | 'corner-wave';
+const BUDDY_SPOTS: BuddySpot[] = ['corner-wave', 'card-row', 'assist-peek', 'header-edge'];
 
 function getDanishGreeting(now: Date): string {
   const h = now.getHours();
@@ -138,21 +145,21 @@ async function invokeTauri<T = unknown>(
 function renderIcon(name: string) {
   switch (name) {
     case 'music':
-      return <Music size={30} />;
+      return <Music size={26} strokeWidth={2.1} />;
     case 'folder':
-      return <FolderOpen size={30} />;
+      return <FolderOpen size={26} strokeWidth={2.1} />;
     case 'image':
-      return <ImageIcon size={30} />;
+      return <ImageIcon size={26} strokeWidth={2.1} />;
     case 'file-text':
-      return <FileText size={30} />;
+      return <FileText size={26} strokeWidth={2.1} />;
     case 'laptop':
-      return <Laptop size={30} />;
+      return <Laptop size={26} strokeWidth={2.1} />;
     case 'mail':
-      return <Mail size={30} />;
+      return <Mail size={26} strokeWidth={2.1} />;
     case 'table':
-      return <Table size={30} />;
+      return <Table size={26} strokeWidth={2.1} />;
     default:
-      return <Globe size={30} />;
+      return <Globe size={26} strokeWidth={2.1} />;
   }
 }
 
@@ -161,7 +168,13 @@ export default function App() {
   const [now, setNow] = useState<Date>(() => new Date());
   const [wallpapers, setWallpapers] = useState<string[]>([]);
   const [wallpaperIdx, setWallpaperIdx] = useState(0);
+  const [prevPhoto, setPrevPhoto] = useState<string | null>(null);
+  const [photoFade, setPhotoFade] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [helperUrl, setHelperUrl] = useState<string | null>(null);
+  const [buddySpotIdx, setBuddySpotIdx] = useState(0);
+  const [buddyOpen, setBuddyOpen] = useState(false);
+  const [buddyRoam, setBuddyRoam] = useState(true);
   const [prompt, setPrompt] = useState('');
   const [assistCard, setAssistCard] = useState<AssistUiCard | null>(null);
   const [assistBusy, setAssistBusy] = useState(false);
@@ -178,7 +191,7 @@ export default function App() {
     return () => window.clearInterval(t);
   }, []);
 
-  // Hent Eriks egne lokale baggrundsbilleder + profil-avatar fra C:\ertbasis\Baggrund
+  // Hent Eriks lokale billeder + avatarer fra C:\ertbasis\Baggrund
   useEffect(() => {
     invokeTauri<string[]>('list_wallpapers').then((res) => {
       if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
@@ -190,16 +203,34 @@ export default function App() {
         setAvatarUrl(res.data);
       }
     });
+    invokeTauri<string | null>('get_helper_avatar').then((res) => {
+      if (res.ok && typeof res.data === 'string' && res.data.startsWith('data:image/')) {
+        setHelperUrl(res.data);
+      }
+    });
   }, []);
 
-  // Skift roligt baggrundsbillede hvert 30. sekund hvis der er flere
+  // Skift roligt header-billede hvert 30. sekund med blød crossfade
   useEffect(() => {
     if (wallpapers.length <= 1) return;
     const t = window.setInterval(() => {
-      setWallpaperIdx((prev) => (prev + 1) % wallpapers.length);
+      cycleWallpaper();
     }, 30000);
     return () => window.clearInterval(t);
-  }, [wallpapers.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wallpapers.length, wallpaperIdx]);
+
+  // Lad Mini-Rasmus vandre roligt mellem sine 4 pladser (pauser når vinduet er skjult eller pop-up er åben)
+  useEffect(() => {
+    if (!buddyRoam || buddyOpen) return;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (mq?.matches) return;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      setBuddySpotIdx((prev) => (prev + 1) % BUDDY_SPOTS.length);
+    }, 11000);
+    return () => window.clearInterval(t);
+  }, [buddyRoam, buddyOpen]);
 
   useEffect(() => {
     fetch(`${API_BASE}/v1/cockpit/config`, {
@@ -208,7 +239,6 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CockpitConfig | null) => {
         if (data?.customer) {
-          // Bevar Eriks lokale C:\ertbasis-knapper indtil API'et opdateres med samme profil
           setConfig({ ...data, actions: ERIK_ACTIONS });
         }
       })
@@ -216,6 +246,16 @@ export default function App() {
         // Offline fallback bevares automatisk
       });
   }, []);
+
+  function cycleWallpaper() {
+    if (wallpapers.length <= 1) return;
+    setPrevPhoto(wallpapers[wallpaperIdx] ?? null);
+    setPhotoFade(true);
+    setWallpaperIdx((prev) => (prev + 1) % wallpapers.length);
+    window.setTimeout(() => {
+      setPhotoFade(false);
+    }, 700);
+  }
 
   async function executeAction(actionType: CockpitActionCard['actionType'] | 'escalate', target: string) {
     if (actionType === 'escalate') {
@@ -231,18 +271,14 @@ export default function App() {
     if (actionType === 'open_folder') {
       const res = await invokeTauri('open_folder', { path: target });
       setStatusNotice(
-        res.ok
-          ? `Åbner mappen ${target}`
-          : `Kunne ikke åbne mappen: ${res.error}`
+        res.ok ? `Åbner mappen ${target}` : `Kunne ikke åbne mappen: ${res.error}`
       );
       return;
     }
     if (actionType === 'open_app' || actionType === 'open_template') {
       const res = await invokeTauri('open_app', { app: target });
       setStatusNotice(
-        res.ok
-          ? `Åbner ${target}...`
-          : `Kunne ikke åbne programmet: ${res.error}`
+        res.ok ? `Åbner ${target}...` : `Kunne ikke åbne programmet: ${res.error}`
       );
     }
   }
@@ -253,6 +289,7 @@ export default function App() {
     target: string;
     requiresConfirm: boolean;
   }) {
+    setBuddyOpen(false);
     if (card.requiresConfirm || config.skin.confirmBeforeFileAction) {
       setPendingConfirm({
         title: card.title,
@@ -282,7 +319,7 @@ export default function App() {
         setAssistCard(data.card);
       }
     } catch {
-      setStatusNotice('Kunne ikke nå hjælperen lige nu — brug knapperne nedenfor.');
+      setStatusNotice('Kunne ikke nå hjælperen lige nu — brug knapperne herover.');
     } finally {
       setAssistBusy(false);
     }
@@ -331,6 +368,8 @@ export default function App() {
 
   const activePhoto = wallpapers[wallpaperIdx] ?? null;
   const firstName = config.customer.name.split(' ')[0] || 'Erik';
+  const buddySpot: BuddySpot = BUDDY_SPOTS[buddySpotIdx] ?? 'corner-wave';
+  const showBuddyImg = helperUrl;
 
   return (
     <div
@@ -341,7 +380,7 @@ export default function App() {
       {config.customer.activeConsent && (
         <div className="consent-banner" role="alert">
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <ShieldAlert size={26} />
+            <ShieldAlert size={24} />
             Rasmus har adgang til at hjælpe på din skærm nu
           </span>
           <button type="button" className="consent-stop-btn" onClick={stopConsent}>
@@ -351,11 +390,101 @@ export default function App() {
       )}
 
       <main className="cockpit-container">
-        <header
-          className={`cockpit-header ${activePhoto ? 'has-photo' : ''}`}
-          style={activePhoto ? { backgroundImage: `url(${activePhoto})` } : undefined}
+        {/* Mini-Rasmus support-hjælper: vandrer roligt og titter frem bagved kortene */}
+        <div
+          className={`buddy-layer spot-${buddySpot} ${buddyOpen ? 'is-open' : ''}`}
+          aria-live="polite"
         >
+          <button
+            type="button"
+            className="buddy-btn"
+            onClick={() => setBuddyOpen((v) => !v)}
+            aria-label="Spørg Rasmus om hjælp"
+            title="Klik for hjælp fra Rasmus"
+          >
+            {showBuddyImg ? (
+              <img src={showBuddyImg} alt="Rasmus hjælper" className="buddy-sprite" />
+            ) : (
+              <div className="buddy-fallback" aria-hidden="true">
+                R
+              </div>
+            )}
+            <span className="buddy-tag">Rasmus</span>
+          </button>
+
+          {buddyOpen && (
+            <div className="buddy-bubble" role="dialog" aria-label="Hjælp fra Rasmus">
+              <div className="buddy-bubble-head">
+                <strong>Hej Erik!</strong>
+                <button
+                  type="button"
+                  className="buddy-close"
+                  onClick={() => setBuddyOpen(false)}
+                  aria-label="Luk boble"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p className="buddy-bubble-text">
+                Skal jeg hjælpe dig videre, eller vil du åbne en mappe?
+              </p>
+              <div className="buddy-bubble-actions">
+                <button
+                  type="button"
+                  className="buddy-action-primary"
+                  onClick={() =>
+                    handleCardClick({
+                      title: 'Få hjælp af Rasmus',
+                      actionType: 'escalate',
+                      target: 'escalate',
+                      requiresConfirm: true,
+                    })
+                  }
+                >
+                  <Headphones size={16} />
+                  Tilkald Rasmus nu
+                </button>
+                <button
+                  type="button"
+                  className="buddy-action-secondary"
+                  onClick={() =>
+                    handleCardClick(ERIK_ACTIONS[0])
+                  }
+                >
+                  <Music size={16} />
+                  Åbn SyngSammen
+                </button>
+                <button
+                  type="button"
+                  className="buddy-action-ghost"
+                  onClick={() => setBuddyRoam((v) => !v)}
+                >
+                  {buddyRoam ? <Pause size={14} /> : <Play size={14} />}
+                  {buddyRoam ? 'Lad mig stå stille' : 'Lad mig vandre igen'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <header className={`cockpit-header ${activePhoto ? 'has-photo' : ''}`}>
+          {prevPhoto && photoFade && (
+            <div
+              className="header-photo-layer is-prev"
+              style={{ backgroundImage: `url(${prevPhoto})` }}
+              aria-hidden="true"
+            />
+          )}
+          {activePhoto && (
+            <div
+              key={wallpaperIdx}
+              className="header-photo-layer is-active"
+              style={{ backgroundImage: `url(${activePhoto})` }}
+              aria-hidden="true"
+            />
+          )}
           {activePhoto && <div className="header-scrim" aria-hidden="true" />}
+
           <div className="avatar-row">
             <div className="avatar-badge" aria-hidden="true">
               {avatarUrl ? (
@@ -369,7 +498,8 @@ export default function App() {
                 {getDanishGreeting(now)}, {firstName}
               </h1>
               <p className="greeting-meta">
-                {formatDanishDate(now)} · <strong>{formatDanishTime(now)}</strong>
+                {formatDanishDate(now)} ·{' '}
+                <strong className="clock-time">{formatDanishTime(now)}</strong>
               </p>
             </div>
           </div>
@@ -379,10 +509,10 @@ export default function App() {
               <button
                 type="button"
                 className="photo-cycle-btn"
-                onClick={() => setWallpaperIdx((prev) => (prev + 1) % wallpapers.length)}
+                onClick={cycleWallpaper}
                 title="Vis næste billede"
               >
-                <RefreshCw size={18} />
+                <RefreshCw size={17} />
                 Skift billede ({wallpaperIdx + 1}/{wallpapers.length})
               </button>
             )}
@@ -398,7 +528,7 @@ export default function App() {
                 })
               }
             >
-              <Headphones size={22} />
+              <Headphones size={20} />
               Få hjælp af Rasmus
             </button>
           </div>
@@ -410,22 +540,25 @@ export default function App() {
           </div>
         )}
 
-        <section aria-label="Dine faste opgaver">
+        <section aria-label="Dine faste opgaver" className="cards-section">
           <div className="action-grid">
-            {config.actions.map((action) => (
+            {config.actions.map((action, idx) => (
               <button
                 key={action.id}
                 type="button"
                 className="action-card"
+                style={{ '--stagger': `${idx * 35}ms` } as React.CSSProperties}
                 onClick={() => handleCardClick(action)}
               >
-                <div className="action-icon" data-icon={action.icon}>
-                  {renderIcon(action.icon)}
-                </div>
-                <div>
-                  <h2 className="action-title">{action.title}</h2>
-                  <p className="action-subtitle">{action.subtitle}</p>
-                </div>
+                <span className="action-card-inner">
+                  <span className="action-icon" data-icon={action.icon}>
+                    {renderIcon(action.icon)}
+                  </span>
+                  <span className="action-copy">
+                    <span className="action-title">{action.title}</span>
+                    <span className="action-subtitle">{action.subtitle}</span>
+                  </span>
+                </span>
               </button>
             ))}
           </div>
@@ -480,7 +613,7 @@ export default function App() {
           <span>
             {activePhoto
               ? `Viser dine egne billeder lokalt (${wallpaperIdx + 1}/${wallpapers.length})`
-              : 'Tip: Læg favoritbilleder i C:\\ertbasis\\Baggrund for at se dem bagved her'}
+              : 'Tip: Læg favoritbilleder i C:\\ertbasis\\Baggrund for at se dem i headeren'}
           </span>
         </footer>
       </main>

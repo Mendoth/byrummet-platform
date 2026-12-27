@@ -30,17 +30,14 @@ fn base64_encode(input: &[u8]) -> String {
     out
 }
 
-#[tauri::command]
-fn get_avatar() -> Option<String> {
-    for name in ["avatar.png", "avatar.jpg", "avatar.jpeg", "avatar.webp"] {
-        let path = Path::new("C:\\ertbasis\\Baggrund").join(name);
+fn read_local_image(name_prefix: &str) -> Option<String> {
+    for ext in ["png", "webp", "jpg", "jpeg"] {
+        let path = Path::new("C:\\ertbasis\\Baggrund").join(format!("{}.{}", name_prefix, ext));
         if path.is_file() {
-            let mime = if name.ends_with(".png") {
-                "image/png"
-            } else if name.ends_with(".webp") {
-                "image/webp"
-            } else {
-                "image/jpeg"
+            let mime = match ext {
+                "png" => "image/png",
+                "webp" => "image/webp",
+                _ => "image/jpeg",
             };
             if let Ok(bytes) = fs::read(&path) {
                 return Some(format!("data:{};base64,{}", mime, base64_encode(&bytes)));
@@ -51,6 +48,16 @@ fn get_avatar() -> Option<String> {
 }
 
 #[tauri::command]
+fn get_avatar() -> Option<String> {
+    read_local_image("avatar")
+}
+
+#[tauri::command]
+fn get_helper_avatar() -> Option<String> {
+    read_local_image("rasmus-helper")
+}
+
+#[tauri::command]
 fn list_wallpapers() -> Vec<String> {
     let dir = Path::new("C:\\ertbasis\\Baggrund");
     if !dir.exists() {
@@ -58,7 +65,7 @@ fn list_wallpapers() -> Vec<String> {
     }
     let mut results = Vec::new();
     if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten().take(36) {
+        for entry in entries.flatten().take(40) {
             if results.len() >= 12 {
                 break;
             }
@@ -71,7 +78,7 @@ fn list_wallpapers() -> Vec<String> {
                 .and_then(|n| n.to_str())
                 .map(|s| s.to_lowercase())
                 .unwrap_or_default();
-            if fname.starts_with("avatar.") {
+            if fname.starts_with("avatar.") || fname.starts_with("rasmus-helper.") {
                 continue;
             }
             let ext = path
@@ -151,6 +158,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_avatar,
+            get_helper_avatar,
             list_wallpapers,
             open_folder,
             open_app,
