@@ -388,6 +388,24 @@ export default function App() {
       data-font-scale={config.skin.fontScale}
       data-theme={config.skin.theme}
     >
+      {/* Fuldskærms skarpt foto-baggrund/watermark med blød crossfade (100 % lokalt fra C:\ertbasis\Baggrund) */}
+      <div className="page-photo-wrap" aria-hidden="true">
+        {prevPhoto && photoFade && (
+          <div
+            className="page-photo-layer is-prev"
+            style={{ backgroundImage: `url(${prevPhoto})` }}
+          />
+        )}
+        {activePhoto && (
+          <div
+            key={wallpaperIdx}
+            className="page-photo-layer is-active"
+            style={{ backgroundImage: `url(${activePhoto})` }}
+          />
+        )}
+        {activePhoto && <div className="page-photo-veil" />}
+      </div>
+
       {config.customer.activeConsent && (
         <div className="consent-banner" role="alert">
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -402,24 +420,7 @@ export default function App() {
 
       <main className="cockpit-container">
         <div className="header-wrap">
-          <header className={`cockpit-header ${activePhoto ? 'has-photo' : ''}`}>
-            {prevPhoto && photoFade && (
-              <div
-                className="header-photo-layer is-prev"
-                style={{ backgroundImage: `url(${prevPhoto})` }}
-                aria-hidden="true"
-              />
-            )}
-            {activePhoto && (
-              <div
-                key={wallpaperIdx}
-                className="header-photo-layer is-active"
-                style={{ backgroundImage: `url(${activePhoto})` }}
-                aria-hidden="true"
-              />
-            )}
-            {activePhoto && <div className="header-scrim" aria-hidden="true" />}
-
+          <header className="cockpit-header">
             <div className="avatar-row">
               <button
                 type="button"

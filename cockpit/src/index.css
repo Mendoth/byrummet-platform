@@ -1,9 +1,9 @@
 :root {
   --bg-primary: #FAF6EE;
-  --bg-card: rgba(255, 253, 249, 0.96);
-  --bg-card-solid: #FFFDF9;
-  --bg-warm: #F1E8D8;
-  --border-warm: rgba(160, 142, 112, 0.52);
+  --bg-card: rgba(255, 253, 249, 0.72);
+  --bg-card-solid: rgba(255, 253, 249, 0.88);
+  --bg-warm: rgba(241, 232, 216, 0.76);
+  --border-warm: rgba(160, 142, 112, 0.48);
   --ink-primary: #1B231E;
   --ink-muted: #465249;
   --accent-primary: #2D5A27;
@@ -96,89 +96,71 @@ body {
   gap: 10px;
 }
 
-/* ====== Header with crisp photo crossfade ====== */
+/* ====== Full-page crisp photo watermark with smooth crossfade ====== */
+.page-photo-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.page-photo-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  will-change: opacity, transform;
+}
+
+.page-photo-layer.is-prev {
+  opacity: 1;
+}
+
+.page-photo-layer.is-active {
+  animation: photoCrossfade 650ms var(--ease-out-expo) both;
+}
+
+.page-photo-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(250, 246, 238, 0.28) 0%,
+    rgba(250, 246, 238, 0.34) 55%,
+    rgba(250, 246, 238, 0.44) 100%
+  );
+}
+
+/* ====== Glass header (clean dark text on frosted cream) ====== */
 .cockpit-header {
   position: relative;
   z-index: 3;
   overflow: hidden;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: #FFFDF9;
-  border: 2px solid var(--border-warm);
+  background: rgba(255, 253, 249, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 2px solid rgba(255, 253, 249, 0.85);
   border-radius: var(--radius-lg);
-  padding: 14px 20px;
-  min-height: 118px;
+  padding: 12px 20px;
+  min-height: 102px;
   box-shadow: var(--shadow-soft);
-}
-
-.cockpit-header.has-photo {
-  border-color: rgba(45, 90, 39, 0.35);
-}
-
-.header-photo-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background-size: cover;
-  background-position: center 35%;
-  will-change: opacity, transform;
-}
-
-.header-photo-layer.is-prev {
-  opacity: 1;
-}
-
-.header-photo-layer.is-active {
-  animation: photoCrossfade 650ms var(--ease-out-expo) both;
 }
 
 @keyframes photoCrossfade {
   from {
     opacity: 0;
-    transform: scale(1.03);
+    transform: scale(1.02);
   }
   to {
     opacity: 1;
     transform: scale(1);
   }
-}
-
-.header-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(
-    90deg,
-    rgba(22, 30, 24, 0.72) 0%,
-    rgba(22, 30, 24, 0.42) 52%,
-    rgba(22, 30, 24, 0.52) 100%
-  );
-  pointer-events: none;
-}
-
-.cockpit-header > .avatar-row,
-.cockpit-header > .header-actions {
-  position: relative;
-  z-index: 2;
-}
-
-.cockpit-header.has-photo .greeting-title {
-  color: #FFFFFF;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-}
-
-.cockpit-header.has-photo .greeting-meta {
-  color: rgba(255, 255, 255, 0.94);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-}
-
-.cockpit-header.has-photo .photo-cycle-btn {
-  background: rgba(255, 253, 249, 0.92);
-  backdrop-filter: blur(8px);
-  border-color: rgba(255, 255, 255, 0.75);
 }
 
 .avatar-row {
@@ -401,7 +383,9 @@ body {
 
 .action-card-inner {
   background: var(--bg-card);
-  border: 2px solid var(--border-warm);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 2px solid rgba(255, 253, 249, 0.85);
   border-radius: var(--radius-lg);
   padding: 12px 16px;
   display: flex;
@@ -484,7 +468,9 @@ body {
   position: relative;
   z-index: 3;
   background: var(--bg-warm);
-  border: 2px solid var(--border-warm);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 2px solid rgba(255, 253, 249, 0.78);
   border-radius: var(--radius-lg);
   padding: 10px 16px;
   display: flex;
