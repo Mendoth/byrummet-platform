@@ -122,12 +122,16 @@ function formatDanishTime(now: Date): string {
   });
 }
 
-async function invokeTauri<T = unknown>(cmd: string, args?: Record<string, string>): Promise<T | null> {
+async function invokeTauri<T = unknown>(
+  cmd: string,
+  args?: Record<string, string>
+): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    return (await invoke(cmd, args)) as T;
-  } catch {
-    return null;
+    const data = (await invoke(cmd, args)) as T;
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -175,9 +179,9 @@ export default function App() {
 
   // Hent Eriks egne lokale baggrundsbilleder fra C:\ertbasis\Baggrund (bliver 100 % lokalt på PC'en)
   useEffect(() => {
-    invokeTauri<string[]>('list_wallpapers').then((list) => {
-      if (Array.isArray(list) && list.length > 0) {
-        setWallpapers(list);
+    invokeTauri<string[]>('list_wallpapers').then((res) => {
+      if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+        setWallpapers(res.data);
       }
     });
   }, []);
@@ -213,26 +217,26 @@ export default function App() {
       return;
     }
     if (actionType === 'open_url') {
-      const handled = await invokeTauri('open_url', { url: target });
-      if (handled === null) window.open(target, '_blank', 'noopener,noreferrer');
+      const res = await invokeTauri('open_url', { url: target });
+      if (!res.ok) window.open(target, '_blank', 'noopener,noreferrer');
       setStatusNotice('Åbner siden i din browser...');
       return;
     }
     if (actionType === 'open_folder') {
-      const handled = await invokeTauri('open_folder', { path: target });
+      const res = await invokeTauri('open_folder', { path: target });
       setStatusNotice(
-        handled !== null
+        res.ok
           ? `Åbner mappen ${target}`
-          : `Klar til Windows: ville åbne mappen ${target}`
+          : `Kunne ikke åbne mappen: ${res.error}`
       );
       return;
     }
     if (actionType === 'open_app' || actionType === 'open_template') {
-      const handled = await invokeTauri('open_app', { app: target });
+      const res = await invokeTauri('open_app', { app: target });
       setStatusNotice(
-        handled !== null
+        res.ok
           ? `Åbner ${target}...`
-          : `Klar til Windows: ville åbne ${target}`
+          : `Kunne ikke åbne programmet: ${res.error}`
       );
     }
   }
