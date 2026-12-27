@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FolderOpen,
   FileText,
@@ -8,8 +8,6 @@ import {
   Laptop,
   Mail,
   Music,
-  Pause,
-  Play,
   RefreshCw,
   ShieldAlert,
   Table,
@@ -101,10 +99,6 @@ const OFFLINE_FALLBACK: CockpitConfig = {
   actions: ERIK_ACTIONS,
 };
 
-// Steder Mini-Rasmus roligt vandrer imellem og titter frem bag kortene
-type BuddySpot = 'card-row' | 'assist-peek' | 'header-edge' | 'corner-wave';
-const BUDDY_SPOTS: BuddySpot[] = ['corner-wave', 'card-row', 'assist-peek', 'header-edge'];
-
 function getDanishGreeting(now: Date): string {
   const h = now.getHours();
   if (h < 10) return 'Godmorgen';
@@ -170,11 +164,16 @@ export default function App() {
   const [wallpaperIdx, setWallpaperIdx] = useState(0);
   const [prevPhoto, setPrevPhoto] = useState<string | null>(null);
   const [photoFade, setPhotoFade] = useState(false);
+
+  // Rasmus' animerede Flow-avatar inde i cirklen (statisk fallback hvis video ikke findes)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [helperUrl, setHelperUrl] = useState<string | null>(null);
-  const [buddySpotIdx, setBuddySpotIdx] = useState(0);
+  const [idleVideoUrl, setIdleVideoUrl] = useState<string | null>(null);
+  const [activeVideoUrl, setActiveVideoUrl] = useState<string | null>(null);
+  const [avatarActive, setAvatarActive] = useState(false);
   const [buddyOpen, setBuddyOpen] = useState(false);
-  const [buddyRoam, setBuddyRoam] = useState(true);
+  const activeVideoRef = useRef<HTMLVideoElement | null>(null);
+  const activeTimerRef = useRef<number | null>(null);
+
   const [prompt, setPrompt] = useState('');
   const [assistCard, setAssistCard] = useState<AssistUiCard | null>(null);
   const [assistBusy, setAssistBusy] = useState(false);
@@ -185,13 +184,12 @@ export default function App() {
   } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  // Opdatér ur hvert 15. sekund
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(t);
   }, []);
 
-  // Hent Eriks lokale billeder + avatarer fra C:\ertbasis\Baggrund
+  // Hent Eriks header-billeder + Rasmus' avatar & Flow-videoer lokalt fra C:\ertbasis\Baggrund
   useEffect(() => {
     invokeTauri<string[]>('list_wallpapers').then((res) => {
       if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
@@ -205,7 +203,17 @@ export default function App() {
     });
     invokeTauri<string | null>('get_helper_avatar').then((res) => {
       if (res.ok && typeof res.data === 'string' && res.data.startsWith('data:image/')) {
-        setHelperUrl(res.data);
+        setAvatarUrl((prev) => prev ?? res.data);
+      }
+    });
+    invokeTauri<string | null>('get_avatar_video', { mode: 'idle' }).then((res) => {
+      if (res.ok && typeof res.data === 'string' && res.data.startsWith('data:video/')) {
+        setIdleVideoUrl(res.data);
+      }
+    });
+    invokeTauri<string | null>('get_avatar_video', { mode: 'active' }).then((res) => {
+      if (res.ok && typeof res.data === 'string' && res.data.startsWith('data:video/')) {
+        setActiveVideoUrl(res.data);
       }
     });
   }, []);
@@ -219,18 +227,6 @@ export default function App() {
     return () => window.clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallpapers.length, wallpaperIdx]);
-
-  // Lad Mini-Rasmus vandre roligt mellem sine 4 pladser (pauser når vinduet er skjult eller pop-up er åben)
-  useEffect(() => {
-    if (!buddyRoam || buddyOpen) return;
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq?.matches) return;
-    const t = window.setInterval(() => {
-      if (document.hidden) return;
-      setBuddySpotIdx((prev) => (prev + 1) % BUDDY_SPOTS.length);
-    }, 11000);
-    return () => window.clearInterval(t);
-  }, [buddyRoam, buddyOpen]);
 
   useEffect(() => {
     fetch(`${API_BASE}/v1/cockpit/config`, {
@@ -255,6 +251,21 @@ export default function App() {
     window.setTimeout(() => {
       setPhotoFade(false);
     }, 700);
+  }
+
+  function handleAvatarClick() {
+    setBuddyOpen((v) => !v);
+    setAvatarActive(true);
+    if (activeVideoRef.current) {
+      activeVideoRef.current.currentTime = 0;
+      void activeVideoRef.current.play().catch(() => {});
+    }
+    if (activeTimerRef.current) {
+      window.clearTimeout(activeTimerRef.current);
+    }
+    activeTimerRef.current = window.setTimeout(() => {
+      setAvatarActive(false);
+    }, 4500);
   }
 
   async function executeAction(actionType: CockpitActionCard['actionType'] | 'escalate', target: string) {
@@ -368,8 +379,6 @@ export default function App() {
 
   const activePhoto = wallpapers[wallpaperIdx] ?? null;
   const firstName = config.customer.name.split(' ')[0] || 'Erik';
-  const buddySpot: BuddySpot = BUDDY_SPOTS[buddySpotIdx] ?? 'corner-wave';
-  const showBuddyImg = helperUrl;
 
   return (
     <div
@@ -390,32 +399,109 @@ export default function App() {
       )}
 
       <main className="cockpit-container">
-        {/* Mini-Rasmus support-hjælper: vandrer roligt og titter frem bagved kortene */}
-        <div
-          className={`buddy-layer spot-${buddySpot} ${buddyOpen ? 'is-open' : ''}`}
-          aria-live="polite"
-        >
-          <button
-            type="button"
-            className="buddy-btn"
-            onClick={() => setBuddyOpen((v) => !v)}
-            aria-label="Spørg Rasmus om hjælp"
-            title="Klik for hjælp fra Rasmus"
-          >
-            {showBuddyImg ? (
-              <img src={showBuddyImg} alt="Rasmus hjælper" className="buddy-sprite" />
-            ) : (
-              <div className="buddy-fallback" aria-hidden="true">
-                R
-              </div>
+        <div className="header-wrap">
+          <header className={`cockpit-header ${activePhoto ? 'has-photo' : ''}`}>
+            {prevPhoto && photoFade && (
+              <div
+                className="header-photo-layer is-prev"
+                style={{ backgroundImage: `url(${prevPhoto})` }}
+                aria-hidden="true"
+              />
             )}
-            <span className="buddy-tag">Rasmus</span>
-          </button>
+            {activePhoto && (
+              <div
+                key={wallpaperIdx}
+                className="header-photo-layer is-active"
+                style={{ backgroundImage: `url(${activePhoto})` }}
+                aria-hidden="true"
+              />
+            )}
+            {activePhoto && <div className="header-scrim" aria-hidden="true" />}
+
+            <div className="avatar-row">
+              <button
+                type="button"
+                className={`avatar-badge ${avatarActive ? 'is-active' : 'is-idle'}`}
+                onClick={handleAvatarClick}
+                aria-label="Klik på Rasmus for hjælp"
+                title="Klik på Rasmus for hjælp"
+              >
+                {avatarUrl && !idleVideoUrl && !activeVideoUrl && (
+                  <img src={avatarUrl} alt="Rasmus" className="avatar-media" />
+                )}
+
+                {idleVideoUrl && (
+                  <video
+                    src={idleVideoUrl}
+                    poster={avatarUrl ?? undefined}
+                    className={`avatar-media ${avatarActive && activeVideoUrl ? 'is-hidden' : ''}`}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                  />
+                )}
+
+                {activeVideoUrl && (
+                  <video
+                    ref={activeVideoRef}
+                    src={activeVideoUrl}
+                    poster={avatarUrl ?? undefined}
+                    className={`avatar-media ${avatarActive ? 'is-front' : 'is-hidden'}`}
+                    muted
+                    playsInline
+                    onEnded={() => setAvatarActive(false)}
+                  />
+                )}
+
+                {!avatarUrl && !idleVideoUrl && !activeVideoUrl && <span>R</span>}
+              </button>
+
+              <div>
+                <h1 className="greeting-title">
+                  {getDanishGreeting(now)}, {firstName}
+                </h1>
+                <p className="greeting-meta">
+                  {formatDanishDate(now)} ·{' '}
+                  <strong className="clock-time">{formatDanishTime(now)}</strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="header-actions">
+              {wallpapers.length > 1 && (
+                <button
+                  type="button"
+                  className="photo-cycle-btn"
+                  onClick={cycleWallpaper}
+                  title="Vis næste billede"
+                >
+                  <RefreshCw size={17} />
+                  Skift billede ({wallpaperIdx + 1}/{wallpapers.length})
+                </button>
+              )}
+              <button
+                type="button"
+                className="help-btn"
+                onClick={() =>
+                  handleCardClick({
+                    title: 'Få hjælp af Rasmus',
+                    actionType: 'escalate',
+                    target: 'escalate',
+                    requiresConfirm: true,
+                  })
+                }
+              >
+                <Headphones size={20} />
+                Få hjælp af Rasmus
+              </button>
+            </div>
+          </header>
 
           {buddyOpen && (
-            <div className="buddy-bubble" role="dialog" aria-label="Hjælp fra Rasmus">
+            <div className="avatar-bubble" role="dialog" aria-label="Hjælp fra Rasmus">
               <div className="buddy-bubble-head">
-                <strong>Hej Erik!</strong>
+                <strong>Hej Erik! Det er Rasmus</strong>
                 <button
                   type="button"
                   className="buddy-close"
@@ -426,7 +512,7 @@ export default function App() {
                 </button>
               </div>
               <p className="buddy-bubble-text">
-                Skal jeg hjælpe dig videre, eller vil du åbne en mappe?
+                Klik herunder hvis noget driller, eller du vil direkte ind i en mappe:
               </p>
               <div className="buddy-bubble-actions">
                 <button
@@ -447,92 +533,15 @@ export default function App() {
                 <button
                   type="button"
                   className="buddy-action-secondary"
-                  onClick={() =>
-                    handleCardClick(ERIK_ACTIONS[0])
-                  }
+                  onClick={() => handleCardClick(ERIK_ACTIONS[0])}
                 >
                   <Music size={16} />
                   Åbn SyngSammen
-                </button>
-                <button
-                  type="button"
-                  className="buddy-action-ghost"
-                  onClick={() => setBuddyRoam((v) => !v)}
-                >
-                  {buddyRoam ? <Pause size={14} /> : <Play size={14} />}
-                  {buddyRoam ? 'Lad mig stå stille' : 'Lad mig vandre igen'}
                 </button>
               </div>
             </div>
           )}
         </div>
-
-        <header className={`cockpit-header ${activePhoto ? 'has-photo' : ''}`}>
-          {prevPhoto && photoFade && (
-            <div
-              className="header-photo-layer is-prev"
-              style={{ backgroundImage: `url(${prevPhoto})` }}
-              aria-hidden="true"
-            />
-          )}
-          {activePhoto && (
-            <div
-              key={wallpaperIdx}
-              className="header-photo-layer is-active"
-              style={{ backgroundImage: `url(${activePhoto})` }}
-              aria-hidden="true"
-            />
-          )}
-          {activePhoto && <div className="header-scrim" aria-hidden="true" />}
-
-          <div className="avatar-row">
-            <div className="avatar-badge" aria-hidden="true">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="" className="avatar-img" />
-              ) : (
-                firstName.slice(0, 1)
-              )}
-            </div>
-            <div>
-              <h1 className="greeting-title">
-                {getDanishGreeting(now)}, {firstName}
-              </h1>
-              <p className="greeting-meta">
-                {formatDanishDate(now)} ·{' '}
-                <strong className="clock-time">{formatDanishTime(now)}</strong>
-              </p>
-            </div>
-          </div>
-
-          <div className="header-actions">
-            {wallpapers.length > 1 && (
-              <button
-                type="button"
-                className="photo-cycle-btn"
-                onClick={cycleWallpaper}
-                title="Vis næste billede"
-              >
-                <RefreshCw size={17} />
-                Skift billede ({wallpaperIdx + 1}/{wallpapers.length})
-              </button>
-            )}
-            <button
-              type="button"
-              className="help-btn"
-              onClick={() =>
-                handleCardClick({
-                  title: 'Få hjælp af Rasmus',
-                  actionType: 'escalate',
-                  target: 'escalate',
-                  requiresConfirm: true,
-                })
-              }
-            >
-              <Headphones size={20} />
-              Få hjælp af Rasmus
-            </button>
-          </div>
-        </header>
 
         {statusNotice && (
           <div role="status" className="status-pill">

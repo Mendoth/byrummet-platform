@@ -58,6 +58,27 @@ fn get_helper_avatar() -> Option<String> {
 }
 
 #[tauri::command]
+fn get_avatar_video(mode: String) -> Option<String> {
+    let fname = match mode.as_str() {
+        "active" => "avatar-active.mp4",
+        _ => "avatar-idle.mp4",
+    };
+    let path = Path::new("C:\\ertbasis\\Baggrund").join(fname);
+    if !path.is_file() {
+        return None;
+    }
+    if let Ok(meta) = fs::metadata(&path) {
+        if meta.len() > 6 * 1024 * 1024 {
+            return None;
+        }
+    }
+    if let Ok(bytes) = fs::read(&path) {
+        return Some(format!("data:video/mp4;base64,{}", base64_encode(&bytes)));
+    }
+    None
+}
+
+#[tauri::command]
 fn list_wallpapers() -> Vec<String> {
     let dir = Path::new("C:\\ertbasis\\Baggrund");
     if !dir.exists() {
@@ -159,6 +180,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_avatar,
             get_helper_avatar,
+            get_avatar_video,
             list_wallpapers,
             open_folder,
             open_app,
