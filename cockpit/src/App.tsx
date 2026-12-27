@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
-  FileMusic,
+  FolderOpen,
   FileText,
   Globe,
   Headphones,
   Image as ImageIcon,
+  Laptop,
+  Mail,
   Music,
+  RefreshCw,
   ShieldAlert,
   Table,
 } from 'lucide-react';
@@ -13,6 +16,63 @@ import type { AssistUiButton, AssistUiCard, CockpitActionCard, CockpitConfig } f
 
 const API_BASE = import.meta.env.VITE_BYRUMMET_API_URL ?? 'https://api.byrummet.dk';
 const DEVICE_TOKEN = import.meta.env.VITE_CUSTOMER_TOKEN ?? 'dev-erik-token-change-me';
+
+const ERIK_ACTIONS: CockpitActionCard[] = [
+  {
+    id: 'syngsammen',
+    title: 'SyngSammen & Sangblade',
+    subtitle: 'Dine sangblade og sætlister',
+    icon: 'music',
+    actionType: 'open_folder',
+    target: 'C:\\ertbasis\\personligt ert\\syngsammen',
+    requiresConfirm: false,
+  },
+  {
+    id: 'dokumenter',
+    title: 'Mine dokumenter',
+    subtitle: 'Sundhed, økonomi og breve',
+    icon: 'file-text',
+    actionType: 'open_folder',
+    target: 'C:\\ertbasis\\dokumenter ert',
+    requiresConfirm: false,
+  },
+  {
+    id: 'it-ting',
+    title: 'Mine IT-ting',
+    subtitle: 'Logbog og vejledninger',
+    icon: 'laptop',
+    actionType: 'open_folder',
+    target: 'C:\\ertbasis\\IT ert',
+    requiresConfirm: false,
+  },
+  {
+    id: 'ertbasis',
+    title: 'Hele min mappe (ertbasis)',
+    subtitle: 'Åbn alt samlet ét sted',
+    icon: 'folder',
+    actionType: 'open_folder',
+    target: 'C:\\ertbasis',
+    requiresConfirm: false,
+  },
+  {
+    id: 'tv-pauseskaerm',
+    title: 'Google Fotos',
+    subtitle: 'Billeder og TV-pauseskærm',
+    icon: 'image',
+    actionType: 'open_url',
+    target: 'https://photos.google.com',
+    requiresConfirm: false,
+  },
+  {
+    id: 'gmail',
+    title: 'Gmail',
+    subtitle: 'Læs og skriv e-mails',
+    icon: 'mail',
+    actionType: 'open_url',
+    target: 'https://mail.google.com',
+    requiresConfirm: false,
+  },
+];
 
 const OFFLINE_FALLBACK: CockpitConfig = {
   customer: {
@@ -25,7 +85,7 @@ const OFFLINE_FALLBACK: CockpitConfig = {
   },
   avatar: {
     name: 'Maja',
-    greeting: 'Hej Erik! Hvad vil du gerne i gang med i dag?',
+    greeting: 'Hej Erik!',
     imageUrl: '',
   },
   skin: {
@@ -35,93 +95,68 @@ const OFFLINE_FALLBACK: CockpitConfig = {
     confirmBeforeFileAction: true,
     accentColor: '#2D5A27',
   },
-  actions: [
-    {
-      id: 'saetlister',
-      title: 'Sætlister & Sanggruppe',
-      subtitle: 'Åbn dine sætlister og sangtekster',
-      icon: 'music',
-      actionType: 'open_folder',
-      target: 'C:\\Mine Ting\\Sanggruppe',
-      requiresConfirm: false,
-    },
-    {
-      id: 'noder',
-      title: 'Noder & Musik',
-      subtitle: 'Find nodepapir og klaver-filer',
-      icon: 'file-music',
-      actionType: 'open_folder',
-      target: 'C:\\Mine Ting\\Musik & Noder',
-      requiresConfirm: false,
-    },
-    {
-      id: 'tv-pauseskaerm',
-      title: 'TV-Pauseskærm (Google Fotos)',
-      subtitle: 'Tilføj billeder direkte til dit TV-album',
-      icon: 'image',
-      actionType: 'open_url',
-      target: 'https://photos.google.com',
-      requiresConfirm: false,
-    },
-    {
-      id: 'skriv-tekst',
-      title: 'Skriv tekst (Word)',
-      subtitle: 'Åbner Word med gem i C:\\Mine Ting',
-      icon: 'file-text',
-      actionType: 'open_app',
-      target: 'winword.exe',
-      requiresConfirm: true,
-    },
-    {
-      id: 'excel-ark',
-      title: 'Regneark (Excel)',
-      subtitle: 'Åbner Excel med gem i C:\\Mine Ting',
-      icon: 'table',
-      actionType: 'open_app',
-      target: 'excel.exe',
-      requiresConfirm: true,
-    },
-    {
-      id: 'internet',
-      title: 'Gå på internettet',
-      subtitle: 'Åbn Google i din browser',
-      icon: 'globe',
-      actionType: 'open_url',
-      target: 'https://www.google.dk',
-      requiresConfirm: false,
-    },
-  ],
+  actions: ERIK_ACTIONS,
 };
 
-async function invokeTauri(cmd: string, args: Record<string, string>): Promise<boolean> {
+function getDanishGreeting(now: Date): string {
+  const h = now.getHours();
+  if (h < 10) return 'Godmorgen';
+  if (h < 12) return 'God formiddag';
+  if (h < 18) return 'God eftermiddag';
+  return 'Godaften';
+}
+
+function formatDanishDate(now: Date): string {
+  const text = now.toLocaleDateString('da-DK', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function formatDanishTime(now: Date): string {
+  return now.toLocaleTimeString('da-DK', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+async function invokeTauri<T = unknown>(cmd: string, args?: Record<string, string>): Promise<T | null> {
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke(cmd, args);
-    return true;
+    return (await invoke(cmd, args)) as T;
   } catch {
-    return false;
+    return null;
   }
 }
 
 function renderIcon(name: string) {
   switch (name) {
     case 'music':
-      return <Music size={28} />;
-    case 'file-music':
-      return <FileMusic size={28} />;
+      return <Music size={30} />;
+    case 'folder':
+      return <FolderOpen size={30} />;
     case 'image':
-      return <ImageIcon size={28} />;
+      return <ImageIcon size={30} />;
     case 'file-text':
-      return <FileText size={28} />;
+      return <FileText size={30} />;
+    case 'laptop':
+      return <Laptop size={30} />;
+    case 'mail':
+      return <Mail size={30} />;
     case 'table':
-      return <Table size={28} />;
+      return <Table size={30} />;
     default:
-      return <Globe size={28} />;
+      return <Globe size={30} />;
   }
 }
 
 export default function App() {
   const [config, setConfig] = useState<CockpitConfig>(OFFLINE_FALLBACK);
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [wallpapers, setWallpapers] = useState<string[]>([]);
+  const [wallpaperIdx, setWallpaperIdx] = useState(0);
   const [prompt, setPrompt] = useState('');
   const [assistCard, setAssistCard] = useState<AssistUiCard | null>(null);
   const [assistBusy, setAssistBusy] = useState(false);
@@ -132,13 +167,40 @@ export default function App() {
   } | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
+  // Opdatér ur hvert 15. sekund
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 15000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  // Hent Eriks egne lokale baggrundsbilleder fra C:\ertbasis\Baggrund (bliver 100 % lokalt på PC'en)
+  useEffect(() => {
+    invokeTauri<string[]>('list_wallpapers').then((list) => {
+      if (Array.isArray(list) && list.length > 0) {
+        setWallpapers(list);
+      }
+    });
+  }, []);
+
+  // Skift roligt baggrundsbillede hvert 30. sekund hvis der er flere
+  useEffect(() => {
+    if (wallpapers.length <= 1) return;
+    const t = window.setInterval(() => {
+      setWallpaperIdx((prev) => (prev + 1) % wallpapers.length);
+    }, 30000);
+    return () => window.clearInterval(t);
+  }, [wallpapers.length]);
+
   useEffect(() => {
     fetch(`${API_BASE}/v1/cockpit/config`, {
       headers: { Authorization: `Bearer ${DEVICE_TOKEN}` },
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CockpitConfig | null) => {
-        if (data?.customer) setConfig(data);
+        if (data?.customer) {
+          // Bevar Eriks lokale C:\ertbasis-knapper indtil API'et opdateres med samme profil
+          setConfig({ ...data, actions: ERIK_ACTIONS });
+        }
       })
       .catch(() => {
         // Offline fallback bevares automatisk
@@ -152,14 +214,14 @@ export default function App() {
     }
     if (actionType === 'open_url') {
       const handled = await invokeTauri('open_url', { url: target });
-      if (!handled) window.open(target, '_blank', 'noopener,noreferrer');
+      if (handled === null) window.open(target, '_blank', 'noopener,noreferrer');
       setStatusNotice('Åbner siden i din browser...');
       return;
     }
     if (actionType === 'open_folder') {
       const handled = await invokeTauri('open_folder', { path: target });
       setStatusNotice(
-        handled
+        handled !== null
           ? `Åbner mappen ${target}`
           : `Klar til Windows: ville åbne mappen ${target}`
       );
@@ -168,7 +230,7 @@ export default function App() {
     if (actionType === 'open_app' || actionType === 'open_template') {
       const handled = await invokeTauri('open_app', { app: target });
       setStatusNotice(
-        handled
+        handled !== null
           ? `Åbner ${target}...`
           : `Klar til Windows: ville åbne ${target}`
       );
@@ -257,12 +319,23 @@ export default function App() {
     }
   }
 
+  const activePhoto = wallpapers[wallpaperIdx] ?? null;
+  const firstName = config.customer.name.split(' ')[0] || 'Erik';
+
   return (
     <div
       className="cockpit-shell"
       data-font-scale={config.skin.fontScale}
       data-theme={config.skin.theme}
     >
+      {/* Personligt baggrundsbillede (indlæses kun lokalt fra C:\ertbasis\Baggrund) */}
+      <div
+        className={`photo-backdrop ${activePhoto ? 'has-photo' : ''}`}
+        style={activePhoto ? { backgroundImage: `url(${activePhoto})` } : undefined}
+        aria-hidden="true"
+      />
+      <div className="photo-scrim" aria-hidden="true" />
+
       {config.customer.activeConsent && (
         <div className="consent-banner" role="alert">
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -279,51 +352,78 @@ export default function App() {
         <header className="cockpit-header">
           <div className="avatar-row">
             <div className="avatar-badge" aria-hidden="true">
-              {config.avatar.name.slice(0, 1)}
+              {firstName.slice(0, 1)}
             </div>
             <div>
-              <h1 style={{ margin: 0, fontSize: '1.35em' }}>{config.avatar.greeting}</h1>
-              <p style={{ margin: '4px 0 0', color: 'var(--ink-muted)' }}>
-                {config.customer.name} · Din hjælper: {config.avatar.name}
+              <h1 className="greeting-title">
+                {getDanishGreeting(now)}, {firstName}
+              </h1>
+              <p className="greeting-meta">
+                {formatDanishDate(now)} · <strong>{formatDanishTime(now)}</strong>
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="help-btn"
-            onClick={() =>
-              handleCardClick({
-                title: 'Få hjælp af Rasmus',
-                actionType: 'escalate',
-                target: 'escalate',
-                requiresConfirm: true,
-              })
-            }
-          >
-            <Headphones size={24} />
-            Få hjælp af Rasmus
-          </button>
+          <div className="header-actions">
+            {wallpapers.length > 1 && (
+              <button
+                type="button"
+                className="photo-cycle-btn"
+                onClick={() => setWallpaperIdx((prev) => (prev + 1) % wallpapers.length)}
+                title="Vis næste billede"
+              >
+                <RefreshCw size={20} />
+                Skift billede
+              </button>
+            )}
+            <button
+              type="button"
+              className="help-btn"
+              onClick={() =>
+                handleCardClick({
+                  title: 'Få hjælp af Rasmus',
+                  actionType: 'escalate',
+                  target: 'escalate',
+                  requiresConfirm: true,
+                })
+              }
+            >
+              <Headphones size={24} />
+              Få hjælp af Rasmus
+            </button>
+          </div>
         </header>
 
         {statusNotice && (
-          <div
-            role="status"
-            style={{
-              background: '#E8F0E6',
-              border: '2px solid #2D5A27',
-              borderRadius: 12,
-              padding: '14px 18px',
-              fontWeight: 700,
-            }}
-          >
+          <div role="status" className="status-pill">
             {statusNotice}
           </div>
         )}
 
+        <section aria-label="Dine faste opgaver">
+          <div className="action-grid">
+            {config.actions.map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                className="action-card"
+                onClick={() => handleCardClick(action)}
+              >
+                <div className="action-icon" data-icon={action.icon}>
+                  {renderIcon(action.icon)}
+                </div>
+                <div>
+                  <h2 className="action-title">{action.title}</h2>
+                  <p className="action-subtitle">{action.subtitle}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="assist-box" aria-label="Spørg din hjælper">
-          <label htmlFor="assist-input" style={{ fontWeight: 800, fontSize: '1.05em' }}>
-            Skriv eller indtal (Win + H), hvad du vil lave:
+          <label htmlFor="assist-input" className="assist-label">
+            Skriv eller indtal (<strong>Win + H</strong>), hvad du leder efter:
           </label>
           <form className="assist-form" onSubmit={handleAssistSubmit}>
             <input
@@ -332,7 +432,7 @@ export default function App() {
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="F.eks. Jeg skal lave sætliste til torsdag..."
+              placeholder="F.eks. Hvor ligger mine sangblade..."
             />
             <button type="submit" className="assist-submit" disabled={assistBusy}>
               {assistBusy ? 'Finder frem...' : 'Hjælp mig'}
@@ -366,24 +466,13 @@ export default function App() {
           </section>
         )}
 
-        <section aria-label="Dine faste opgaver">
-          <div className="action-grid">
-            {config.actions.map((action) => (
-              <button
-                key={action.id}
-                type="button"
-                className="action-card"
-                onClick={() => handleCardClick(action)}
-              >
-                <div className="action-icon">{renderIcon(action.icon)}</div>
-                <div>
-                  <h2 className="action-title">{action.title}</h2>
-                  <p className="action-subtitle">{action.subtitle}</p>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
+        <footer className="cockpit-footer">
+          <span>
+            {activePhoto
+              ? `Viser dine egne billeder lokalt (${wallpaperIdx + 1}/${wallpapers.length})`
+              : 'Tip: Læg favoritbilleder i C:\\ertbasis\\Baggrund for at se dem bagved her'}
+          </span>
+        </footer>
       </main>
 
       {pendingConfirm && (
@@ -393,7 +482,7 @@ export default function App() {
             <p style={{ margin: 0, color: 'var(--ink-muted)' }}>
               {pendingConfirm.actionType === 'escalate'
                 ? 'Rasmus får besked og får midlertidig adgang til at hjælpe på din skærm.'
-                : `Handling: ${pendingConfirm.target}`}
+                : `Åbner: ${pendingConfirm.target}`}
             </p>
             <div className="modal-actions">
               <button
@@ -405,7 +494,7 @@ export default function App() {
                   void executeAction(chosen.actionType, chosen.target);
                 }}
               >
-                Ja, gør det nu
+                Ja, åbn den
               </button>
               <button
                 type="button"

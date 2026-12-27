@@ -1,13 +1,82 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 const ALLOWED_APPS: &[&str] = &["winword.exe", "excel.exe", "notepad.exe"];
 
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3F) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+#[tauri::command]
+fn list_wallpapers() -> Vec<String> {
+    let dir = Path::new("C:\\ertbasis\\Baggrund");
+    if !dir.exists() {
+        return Vec::new();
+    }
+    let mut results = Vec::new();
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten().take(24) {
+            if results.len() >= 12 {
+                break;
+            }
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_lowercase())
+                .unwrap_or_default();
+            let mime = match ext.as_str() {
+                "jpg" | "jpeg" => "image/jpeg",
+                "png" => "image/png",
+                "webp" => "image/webp",
+                _ => continue,
+            };
+            if let Ok(meta) = fs::metadata(&path) {
+                if meta.len() > 8 * 1024 * 1024 {
+                    continue;
+                }
+            }
+            if let Ok(bytes) = fs::read(&path) {
+                let encoded = base64_encode(&bytes);
+                results.push(format!("data:{};base64,{}", mime, encoded));
+            }
+        }
+    }
+    results
+}
+
 #[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
-    if path.contains("..") || (!path.starts_with("C:\\Mine Ting") && !path.starts_with("C:/Mine Ting")) {
-        return Err("Kun mapper under C:\\Mine Ting er tilladt".into());
+    let normalized = path.replace('/', "\\").to_lowercase();
+    let allowed = normalized.starts_with("c:\\ertbasis") || normalized.starts_with("c:\\mine ting");
+    if path.contains("..") || !allowed {
+        return Err("Kun mapper under C:\\ertbasis eller C:\\Mine Ting er tilladt".into());
     }
     #[cfg(target_os = "windows")]
     {
@@ -52,7 +121,12 @@ fn open_url(url: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![open_folder, open_app, open_url])
+        .invoke_handler(tauri::generate_handler![
+            list_wallpapers,
+            open_folder,
+            open_app,
+            open_url
+        ])
         .run(tauri::generate_context!())
         .expect("error while running byrummet cockpit");
 }
