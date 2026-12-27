@@ -32,37 +32,7 @@ body {
   position: relative;
   min-height: 100vh;
   overflow-x: clip;
-}
-
-.photo-backdrop {
-  position: fixed;
-  inset: -16px;
-  z-index: 0;
-  background:
-    radial-gradient(circle at 18% 18%, rgba(235, 223, 198, 0.95), transparent 52%),
-    radial-gradient(circle at 82% 24%, rgba(212, 227, 208, 0.9), transparent 55%),
-    linear-gradient(155deg, #FAF6EE 0%, #EAE3D2 50%, #DDE5DA 100%);
-  background-size: cover;
-  background-position: center;
-  transition: background-image 0.8s ease;
-}
-
-.photo-backdrop.has-photo {
-  filter: blur(5px) saturate(1.06);
-  transform: scale(1.03);
-}
-
-.photo-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(
-    180deg,
-    rgba(250, 246, 238, 0.56) 0%,
-    rgba(250, 246, 238, 0.42) 45%,
-    rgba(250, 246, 238, 0.64) 100%
-  );
-  pointer-events: none;
+  background: linear-gradient(160deg, #FAF6EE 0%, #F1EBE0 55%, #E8EEE6 100%);
 }
 
 .cockpit-shell[data-font-scale="xlarge"] {
@@ -113,17 +83,60 @@ body {
 }
 
 .cockpit-header {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
-  background: var(--bg-card);
-  backdrop-filter: blur(14px);
+  background: #FFFDF9;
   border: 2px solid var(--border-warm);
   border-radius: var(--radius-lg);
-  padding: 14px 20px;
+  padding: 20px 24px;
+  min-height: 150px;
   box-shadow: var(--shadow-soft);
+}
+
+.cockpit-header.has-photo {
+  background-size: cover;
+  background-position: center 35%;
+  border-color: rgba(45, 90, 39, 0.35);
+}
+
+.header-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(22, 30, 24, 0.72) 0%,
+    rgba(22, 30, 24, 0.42) 52%,
+    rgba(22, 30, 24, 0.50) 100%
+  );
+  pointer-events: none;
+}
+
+.cockpit-header > .avatar-row,
+.cockpit-header > .header-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.cockpit-header.has-photo .greeting-title {
+  color: #FFFFFF;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.cockpit-header.has-photo .greeting-meta {
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.cockpit-header.has-photo .photo-cycle-btn {
+  background: rgba(255, 253, 249, 0.90);
+  backdrop-filter: blur(8px);
+  border-color: rgba(255, 255, 255, 0.75);
 }
 
 .avatar-row {

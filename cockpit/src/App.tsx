@@ -332,14 +332,6 @@ export default function App() {
       data-font-scale={config.skin.fontScale}
       data-theme={config.skin.theme}
     >
-      {/* Personligt baggrundsbillede (indlæses kun lokalt fra C:\ertbasis\Baggrund) */}
-      <div
-        className={`photo-backdrop ${activePhoto ? 'has-photo' : ''}`}
-        style={activePhoto ? { backgroundImage: `url(${activePhoto})` } : undefined}
-        aria-hidden="true"
-      />
-      <div className="photo-scrim" aria-hidden="true" />
-
       {config.customer.activeConsent && (
         <div className="consent-banner" role="alert">
           <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -353,7 +345,11 @@ export default function App() {
       )}
 
       <main className="cockpit-container">
-        <header className="cockpit-header">
+        <header
+          className={`cockpit-header ${activePhoto ? 'has-photo' : ''}`}
+          style={activePhoto ? { backgroundImage: `url(${activePhoto})` } : undefined}
+        >
+          {activePhoto && <div className="header-scrim" aria-hidden="true" />}
           <div className="avatar-row">
             <div className="avatar-badge" aria-hidden="true">
               {firstName.slice(0, 1)}
@@ -376,8 +372,8 @@ export default function App() {
                 onClick={() => setWallpaperIdx((prev) => (prev + 1) % wallpapers.length)}
                 title="Vis næste billede"
               >
-                <RefreshCw size={20} />
-                Skift billede
+                <RefreshCw size={18} />
+                Skift billede ({wallpaperIdx + 1}/{wallpapers.length})
               </button>
             )}
             <button
@@ -392,7 +388,7 @@ export default function App() {
                 })
               }
             >
-              <Headphones size={24} />
+              <Headphones size={22} />
               Få hjælp af Rasmus
             </button>
           </div>
