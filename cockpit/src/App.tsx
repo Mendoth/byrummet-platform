@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Calendar,
   FolderOpen,
   FileText,
   Globe,
@@ -8,7 +9,6 @@ import {
   Laptop,
   Mail,
   Music,
-  RefreshCw,
   ShieldAlert,
   Table,
   X,
@@ -157,6 +157,87 @@ function renderIcon(name: string) {
   }
 }
 
+interface CalendarEvent {
+  title: string;
+  start: Date;
+  allDay: boolean;
+}
+
+function parseIcsDate(raw: string): { date: Date; allDay: boolean } | null {
+  const clean = raw.trim();
+  // Heldags: YYYYMMDD
+  if (/^\d{8}$/.test(clean)) {
+    const y = Number(clean.slice(0, 4));
+    const m = Number(clean.slice(4, 6)) - 1;
+    const d = Number(clean.slice(6, 8));
+    return { date: new Date(y, m, d, 0, 0, 0), allDay: true };
+  }
+  // Tidspunkt: YYYYMMDDTHHMMSS(Z)
+  const m = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
+  if (!m) return null;
+  const [, yy, mo, dd, hh, mi, ss, z] = m;
+  if (z === 'Z') {
+    return {
+      date: new Date(Date.UTC(Number(yy), Number(mo) - 1, Number(dd), Number(hh), Number(mi), Number(ss))),
+      allDay: false,
+    };
+  }
+  return {
+    date: new Date(Number(yy), Number(mo) - 1, Number(dd), Number(hh), Number(mi), Number(ss)),
+    allDay: false,
+  };
+}
+
+function parseUpcomingIcs(icsText: string, limit = 3): CalendarEvent[] {
+  // Folded lines i iCal: fjern \r\n efterfulgt af mellemrum/tab
+  const unfolded = icsText.replace(/\r?\n[ \t]/g, '');
+  const blocks = unfolded.split('BEGIN:VEVENT').slice(1);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const events: CalendarEvent[] = [];
+
+  for (const block of blocks) {
+    const endIdx = block.indexOf('END:VEVENT');
+    const body = endIdx >= 0 ? block.slice(0, endIdx) : block;
+    let summary = '';
+    let dtStartRaw = '';
+    for (const line of body.split(/\r?\n/)) {
+      if (line.startsWith('SUMMARY')) {
+        const sep = line.indexOf(':');
+        if (sep >= 0) summary = line.slice(sep + 1).replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/g, ' ').trim();
+      } else if (line.startsWith('DTSTART')) {
+        const sep = line.indexOf(':');
+        if (sep >= 0) dtStartRaw = line.slice(sep + 1).trim();
+      }
+    }
+    if (!summary || !dtStartRaw) continue;
+    const parsed = parseIcsDate(dtStartRaw);
+    if (!parsed) continue;
+    const cutoff = parsed.allDay ? startOfToday : now.getTime() - 15 * 60 * 1000;
+    if (parsed.date.getTime() >= cutoff) {
+      events.push({ title: summary, start: parsed.date, allDay: parsed.allDay });
+    }
+  }
+  events.sort((a, b) => a.start.getTime() - b.start.getTime());
+  return events.slice(0, limit);
+}
+
+function formatEventWhen(ev: CalendarEvent): string {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const evDay = new Date(ev.start.getFullYear(), ev.start.getMonth(), ev.start.getDate());
+  const diffDays = Math.round((evDay.getTime() - today.getTime()) / 86400000);
+  const dayLabel =
+    diffDays === 0
+      ? 'I dag'
+      : diffDays === 1
+        ? 'I morgen'
+        : ev.start.toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (ev.allDay) return dayLabel;
+  const timeStr = ev.start.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+  return `${dayLabel} · ${timeStr}`;
+}
+
 export default function App() {
   const [config, setConfig] = useState<CockpitConfig>(OFFLINE_FALLBACK);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -171,6 +252,7 @@ export default function App() {
   const [activeVideoUrl, setActiveVideoUrl] = useState<string | null>(null);
   const [avatarActive, setAvatarActive] = useState(false);
   const [buddyOpen, setBuddyOpen] = useState(false);
+  const [calEvents, setCalEvents] = useState<CalendarEvent[] | null>(null);
   const activeVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeTimerRef = useRef<number | null>(null);
 
@@ -216,6 +298,16 @@ export default function App() {
         setActiveVideoUrl(res.data);
       }
     });
+    const loadCalendar = () => {
+      invokeTauri<string | null>('get_calendar_ics').then((res) => {
+        if (res.ok && typeof res.data === 'string' && res.data.includes('BEGIN:VCALENDAR')) {
+          setCalEvents(parseUpcomingIcs(res.data, 3));
+        }
+      });
+    };
+    loadCalendar();
+    const calTimer = window.setInterval(loadCalendar, 10 * 60 * 1000);
+    return () => window.clearInterval(calTimer);
   }, []);
 
   // Skift roligt header-billede hvert 30. sekund med blød crossfade
@@ -471,33 +563,34 @@ export default function App() {
               </div>
             </div>
 
-            <div className="header-actions">
-              {wallpapers.length > 1 && (
+            <div className="header-calendar" aria-label="Næste 3 aftaler">
+              {calEvents && calEvents.length > 0 ? (
                 <button
                   type="button"
-                  className="photo-cycle-btn"
-                  onClick={cycleWallpaper}
-                  title="Vis næste billede"
+                  className="cal-card"
+                  onClick={() => void executeAction('open_url', 'https://calendar.google.com')}
+                  title="Åbn Google Kalender"
                 >
-                  <RefreshCw size={17} />
-                  Skift billede ({wallpaperIdx + 1}/{wallpapers.length})
+                  <span className="cal-list">
+                    {calEvents.map((ev, i) => (
+                      <span key={`${ev.title}-${i}`} className="cal-row">
+                        <span className="cal-when">{formatEventWhen(ev)}</span>
+                        <span className="cal-title">{ev.title}</span>
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="cal-empty-btn"
+                  onClick={() => void executeAction('open_url', 'https://calendar.google.com')}
+                  title="Åbn Google Kalender"
+                >
+                  <Calendar size={18} />
+                  Åbn Google Kalender
                 </button>
               )}
-              <button
-                type="button"
-                className="help-btn"
-                onClick={() =>
-                  handleCardClick({
-                    title: 'Få hjælp af Rasmus',
-                    actionType: 'escalate',
-                    target: 'escalate',
-                    requiresConfirm: true,
-                  })
-                }
-              >
-                <Headphones size={20} />
-                Få hjælp af Rasmus
-              </button>
             </div>
           </header>
 

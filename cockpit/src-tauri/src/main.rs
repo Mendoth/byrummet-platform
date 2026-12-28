@@ -128,6 +128,29 @@ fn list_wallpapers() -> Vec<String> {
 }
 
 #[tauri::command]
+fn get_calendar_ics() -> Option<String> {
+    let cfg = Path::new("C:\\ertbasis\\Baggrund\\kalender.txt");
+    if !cfg.is_file() {
+        return None;
+    }
+    let url = fs::read_to_string(cfg).ok()?.trim().to_string();
+    if !url.starts_with("https://calendar.google.com/") || !url.ends_with(".ics") {
+        return None;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let out = Command::new("curl.exe")
+            .args(["-fsSL", "--max-time", "6", &url])
+            .output()
+            .ok()?;
+        if out.status.success() {
+            return String::from_utf8(out.stdout).ok();
+        }
+    }
+    None
+}
+
+#[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
     let normalized = path.replace('/', "\\").to_lowercase();
     let allowed = normalized.starts_with("c:\\ertbasis") || normalized.starts_with("c:\\mine ting");
@@ -181,6 +204,7 @@ fn main() {
             get_avatar,
             get_helper_avatar,
             get_avatar_video,
+            get_calendar_ics,
             list_wallpapers,
             open_folder,
             open_app,
